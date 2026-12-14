@@ -35,8 +35,16 @@ import { RpcDispatcher } from '../dispatcher'
 import { BOT_AGENT_CHOICES_METHOD } from './bots-agent-choices'
 import { BOT_CREATE_OFFER_METHOD } from './bots-create-offer'
 
-const { appendAgentStart } = vi.hoisted(() => ({
-  appendAgentStart: vi.fn<StructuredAgentSessionHost['appendAgentStart']>(async () => true)
+const { appendAgentStart, managedAuth } = vi.hoisted(() => ({
+  appendAgentStart: vi.fn<StructuredAgentSessionHost['appendAgentStart']>(async () => true),
+  managedAuth: { blocked: false }
+}))
+
+vi.mock('../../../orca-profiles/cloud-auth/active-team-capabilities', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../orca-profiles/cloud-auth/active-team-capabilities')
+  >()),
+  isActiveManagedAuthBlocked: () => managedAuth.blocked
 }))
 
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
@@ -81,7 +89,7 @@ function pairedFixture(
     taken?: boolean
     off?: boolean
     unavailableAgent?: boolean
-    signedOut?: boolean
+    managedAuthBlocked?: boolean
     disconnect?: boolean
   } = {}
 ) {
@@ -89,6 +97,7 @@ function pairedFixture(
   const replacement = makePairing('replacement-id', 2)
   const store = { environments: options.ambiguous ? [initial, replacement] : [initial] }
   const methods: string[] = []
+  managedAuth.blocked = options.managedAuthBlocked === true
   const destinationRuntime = new OrcaRuntimeService(null)
   vi.spyOn(destinationRuntime.bots, 'enabled').mockReturnValue(!options.off)
   vi.spyOn(destinationRuntime.bots, 'list').mockReturnValue(
@@ -110,7 +119,7 @@ function pairedFixture(
           }
         })
       }),
-      options.taken || options.off || options.signedOut
+      options.taken || options.off || options.managedAuthBlocked
         ? BOT_AGENT_CHOICES_METHOD
         : defineMethod({
             name: 'bots.agentChoices',
@@ -249,7 +258,7 @@ describe('a bot offering to create on a paired server', () => {
     ['replaced', { replace: true }, alias, /pairing.*changed/i],
     ['disabled', { off: true }, alias, /bots.*turned off/i],
     ['without the agent', { unavailableAgent: true }, alias, /cannot run/i],
-    ['signed out', { signedOut: true }, alias, /sign in/i]
+    ['blocked by a managed sign-in policy', { managedAuthBlocked: true }, alias, /sign in/i]
   ])(
     'refuses a destination that is %s without appending a local offer',
     async (_label, options, on, message) => {

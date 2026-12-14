@@ -21,7 +21,7 @@ import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-vi
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { getActivePolicyRefreshState } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   detectAgentsOnHost,
   HOST_DEFAULT_AGENT_DETECTION
@@ -150,7 +150,8 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
     const offer = {
       botsEnabled: runtime.bots.enabled(),
       nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted),
-      accountReady: getActivePolicyRefreshState() !== undefined
+      // Unsigned-in hosts may accept offers; only an OS managed sign-in policy blocks them.
+      accountReady: !isActiveManagedAuthBlocked()
     }
     if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
       return { agents: [], offer }
